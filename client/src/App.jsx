@@ -77,7 +77,7 @@ function Field({label,children}){return <label className="field"><span>{label}</
 
 export default function App(){
  const [page,setPage]=useState("Dashboard"),[data,setData]=useState(null),[rooms,setRooms]=useState([]),[reservations,setReservations]=useState([]),[guests,setGuests]=useState([]),[tasks,setTasks]=useState([]),[payments,setPayments]=useState([]),[rack,setRack]=useState(null);
- const [reportStart,setReportStart]=useState(dateKey(new Date(Date.now()-29*86400000))),[reportEnd,setReportEnd]=useState(dateKey(new Date())),[reportData,setReportData]=useState(null),[reportLoading,setReportLoading]=useState(false),[reportReload,setReportReload]=useState(0);
+ const [reportStart,setReportStart]=useState(dateKey(new Date(new Date().getFullYear(),new Date().getMonth(),1))),[reportEnd,setReportEnd]=useState(dateKey(new Date())),[reportData,setReportData]=useState(null),[reportLoading,setReportLoading]=useState(false),[reportReload,setReportReload]=useState(0);
  const [loading,setLoading]=useState(true),[error,setError]=useState(""),[modal,setModal]=useState(""),[busy,setBusy]=useState(false),[toast,setToast]=useState(""),[user,setUser]=useState(DEV_AUTH_BYPASS?{id:"dev-admin",fullName:"Development Admin",email:"dev@ezystay.local",role:"ADMIN"}:null),[authChecked,setAuthChecked]=useState(DEV_AUTH_BYPASS),[staff,setStaff]=useState([]),[roleRecords,setRoleRecords]=useState([]),[selectedRoleId,setSelectedRoleId]=useState(""),[roleDraftName,setRoleDraftName]=useState(""),[roleDraftDescription,setRoleDraftDescription]=useState(""),[roleDraftPermissions,setRoleDraftPermissions]=useState([]),[roleCreateMode,setRoleCreateMode]=useState(false);
  const [branchContext,setBranchContext]=useState(null),[selectedBranchId,setSelectedBranchId]=useState(""),[branchDraft,setBranchDraft]=useState({name:"",code:"",address:"",phone:"",email:""}),[branchEditingId,setBranchEditingId]=useState("");
  const [roomFilter,setRoomFilter]=useState("ALL"),[roomHkFilter,setRoomHkFilter]=useState("ALL"),[roomCategoryFilter,setRoomCategoryFilter]=useState("ALL"),[hkFilter,setHkFilter]=useState("PENDING"),[rackMode,setRackMode]=useState("weekly"),[rackDate,setRackDate]=useState(dateKey(new Date())),[search,setSearch]=useState(""),[reservationFilter,setReservationFilter]=useState("ALL");
@@ -138,7 +138,7 @@ export default function App(){
  const role=user?.role||"RECEPTIONIST";
  const can=permission=>role==="ADMIN"||(user?.permissions||[]).includes("*")||(user?.permissions||[]).includes(permission);
  const canSee=label=>{if(label==="Branches")return role==="ADMIN";const item=nav.find(n=>n[0]===label);return !!item&&(can(item[2])||(item[3]&&can(item[3])));};
- function switchBranch(id){ACTIVE_BRANCH_ID=id||null;setSelectedBranchId(id||"");setBranchContext(current=>current?{...current,activeBranchId:id||null,branch:current.branches?.find(branch=>branch.id===id)||null}:current);setPage("Dashboard");setSearch("");}
+ function switchBranch(id){ACTIVE_BRANCH_ID=id||null;setSelectedBranchId(id||"");setBranchContext(current=>current?{...current,activeBranchId:id||null,branch:current.branches?.find(branch=>branch.id===id)||null}:current);}
  async function saveBranch(e){e.preventDefault();setBusy(true);try{const payload={...branchDraft,name:branchDraft.name.trim(),code:branchDraft.code.trim().toUpperCase()};const branchPath=branchEditingId?"/branches/"+branchEditingId:"/branches";const saved=await request(branchPath,{method:branchEditingId?"PATCH":"POST",body:JSON.stringify(payload)});const branches=await request("/branches");setBranchContext(current=>({...current,branches}));setBranchDraft({name:"",code:"",address:"",phone:"",email:""});setBranchEditingId("");notify(branchEditingId?"Branch updated":"Branch created");}catch(e){notify(e.message)}finally{setBusy(false)}}
  function open(type,initial={}){setForm(initial);setModal(type);setShowGuestCreate(false);if(type==="removeRooms")setSelectedRoomIds([])}
  function field(name,value){setForm(f=>({...f,[name]:value}))}
@@ -239,20 +239,20 @@ export default function App(){
   const summary=reportData?.summary;
   const branchReports=reportData?.branches||[];
   const maxRevenue=Math.max(1,...branchReports.map(branch=>branch.revenue));
-  function applyPreset(preset){
-   const endDate=new Date();const startDate=new Date();
-   if(preset==="7")startDate.setDate(startDate.getDate()-6);
-   else if(preset==="30")startDate.setDate(startDate.getDate()-29);
-   else if(preset==="month")startDate.setDate(1);
-   setReportStart(dateKey(startDate));setReportEnd(dateKey(endDate));
-  }
+  const today=new Date();
+  const presetRanges={
+   "7":{start:dateKey(new Date(today.getFullYear(),today.getMonth(),today.getDate()-6)),end:dateKey(today)},
+   "30":{start:dateKey(new Date(today.getFullYear(),today.getMonth(),today.getDate()-29)),end:dateKey(today)},
+   month:{start:dateKey(new Date(today.getFullYear(),today.getMonth(),1)),end:dateKey(today)}
+  };
+  const activePreset=Object.entries(presetRanges).find(([,range])=>range.start===reportStart&&range.end===reportEnd)?.[0]||"";
+  function applyPreset(preset){const range=presetRanges[preset];if(range){setReportStart(range.start);setReportEnd(range.end);}}
   return <><div className="welcome"><div><span className="eyebrow">PERFORMANCE OVERVIEW</span><h1>Reports</h1><p>Revenue, reservations and occupancy for the selected period.</p></div><button className="btn secondary" onClick={()=>setReportReload(value=>value+1)}><RefreshCw size={15}/> Refresh report</button></div>
-   <div className="reports-toolbar"><div className="reports-presets">{[["7","Last 7 days"],["30","Last 30 days"],["month","This month"]].map(([value,label])=><button type="button" key={value} className="filter" onClick={()=>applyPreset(value)}>{label}</button>)}</div><div className="reports-dates"><Field label="From"><input type="date" required value={reportStart} max={reportEnd} onChange={e=>setReportStart(e.target.value)}/></Field><Field label="To"><input type="date" required value={reportEnd} min={reportStart} onChange={e=>setReportEnd(e.target.value)}/></Field></div></div>
+   <div className="reports-toolbar"><div className="reports-presets">{[["7","Last 7 days"],["30","Last 30 days"],["month","This month"]].map(([value,label])=><button type="button" key={value} className={"filter "+(activePreset===value?"selected":"")} aria-pressed={activePreset===value} onClick={()=>applyPreset(value)}>{label}</button>)}</div><div className="reports-dates"><Field label="From"><input type="date" required value={reportStart} max={reportEnd} onChange={e=>setReportStart(e.target.value)}/></Field><Field label="To"><input type="date" required value={reportEnd} min={reportStart} onChange={e=>setReportEnd(e.target.value)}/></Field></div></div>
    {reportLoading&&!summary?<div className="loading">Preparing your report…</div>:summary?<><div className="reports-stat-grid">
     <article className="reports-stat"><span>Revenue collected</span><b>{money(summary.revenue)}</b><small>{summary.paymentCount} recorded payments</small></article>
     <article className="reports-stat"><span>Occupancy rate</span><b>{summary.occupancyRate}%</b><small>Room nights sold against available room nights</small></article>
-    <article className="reports-stat"><span>Reservations</span><b>{summary.reservations}</b><small>Bookings with check-in dates in this period</small></article>
-    <article className="reports-stat"><span>Cancellations</span><b>{summary.cancellations}</b><small>Cancelled bookings scheduled in this period</small></article>
+    <article className="reports-stat reports-status-stat"><span>Reservations</span><div className="reports-status-split"><div><small>Confirmed</small><b>{summary.confirmedReservations||0}</b></div><div><small>Cancelled</small><b>{summary.cancellations}</b></div></div><small>Bookings scheduled in this period</small></article>
    </div><div className="reports-secondary-stats"><div><span><CalendarDays size={15}/> Actual check-ins</span><b>{summary.checkIns}</b></div><div><span><LogOut size={15}/> Actual check-outs</span><b>{summary.checkOuts}</b></div></div>
    <div className="reports-grid"><Panel title="Revenue by branch" sub="Collected payments during the selected period">{branchReports.length? <div className="reports-bars">{branchReports.map(branch=><div className="reports-bar-row" key={branch.id}><div><b>{branch.name}</b><small>{money(branch.revenue)}</small></div><div className="reports-bar-track"><span style={{width:Math.max(branch.revenue>0?2:0,branch.revenue/maxRevenue*100)+"%"}}/></div></div>)}</div>:<Empty>No branch data for this period.</Empty>}</Panel>
    <Panel title="Branch performance" sub={selectedBranchId?"Performance for the selected branch.":"Compare active branches across the organization."}>{branchReports.length?table(["Branch","Revenue","Occupancy","Reservations","Cancellations","Check-ins","Check-outs"],branchReports.map(branch=><tr key={branch.id}><td><b>{branch.name}</b></td><td>{money(branch.revenue)}</td><td>{branch.occupancyRate}%</td><td>{branch.reservations}</td><td>{branch.cancellations}</td><td>{branch.checkIns}</td><td>{branch.checkOuts}</td></tr>)):<Empty>No branch data available.</Empty>}</Panel></div>
