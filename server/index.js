@@ -299,7 +299,7 @@ app.get("/api/reports", allow("reports.view"), asyncRoute(async (req,res)=>{
     select:{id:true,name:true,code:true}
   });
   const branchIds=branches.map(branch=>branch.id);
-  if(!branchIds.length) return res.json({range:{start:startText,end:endText},summary:{revenue:0,paymentCount:0,reservations:0,cancellations:0,checkIns:0,checkOuts:0,occupancyRate:0},branches:[]});
+  if(!branchIds.length) return res.json({range:{start:startText,end:endText},summary:{revenue:0,paymentCount:0,reservations:0,confirmedReservations:0,cancellations:0,checkIns:0,checkOuts:0,occupancyRate:0},branches:[]});
   const [roomGroups,paymentGroups,reservations]=await Promise.all([
     prisma.room.groupBy({by:["branchId"],where:{branchId:{in:branchIds},archivedAt:null},_count:{_all:true}}),
     prisma.payment.groupBy({by:["branchId"],where:{branchId:{in:branchIds},paidAt:{gte:start,lt:end},status:"PAID"},_sum:{amount:true},_count:{_all:true}}),
@@ -337,7 +337,7 @@ app.get("/api/reports", allow("reports.view"), asyncRoute(async (req,res)=>{
     return {
       id:branch.id,name:branch.name,code:branch.code,
       revenue:revenueData.revenue,paymentCount:revenueData.paymentCount,
-      reservations:scheduled.length,cancellations:scheduled.filter(item=>item.status==="CANCELLED").length,
+      reservations:scheduled.length,confirmedReservations:scheduled.filter(item=>item.status==="CONFIRMED").length,cancellations:scheduled.filter(item=>item.status==="CANCELLED").length,
       checkIns:branchReservations.filter(item=>inRange(item.checkedInAt)).length,
       checkOuts:branchReservations.filter(item=>inRange(item.checkedOutAt)).length,
       occupancyRate:availableRoomNights?Math.round(roomNights/availableRoomNights*1000)/10:0,
@@ -346,10 +346,10 @@ app.get("/api/reports", allow("reports.view"), asyncRoute(async (req,res)=>{
   });
   const totals=branchReports.reduce((total,item)=>({
     revenue:total.revenue+item.revenue,paymentCount:total.paymentCount+item.paymentCount,
-    reservations:total.reservations+item.reservations,cancellations:total.cancellations+item.cancellations,
+    reservations:total.reservations+item.reservations,confirmedReservations:total.confirmedReservations+item.confirmedReservations,cancellations:total.cancellations+item.cancellations,
     checkIns:total.checkIns+item.checkIns,checkOuts:total.checkOuts+item.checkOuts,
     roomNights:total.roomNights+item.roomNights,availableRoomNights:total.availableRoomNights+item.availableRoomNights
-  }),{revenue:0,paymentCount:0,reservations:0,cancellations:0,checkIns:0,checkOuts:0,roomNights:0,availableRoomNights:0});
+  }),{revenue:0,paymentCount:0,reservations:0,confirmedReservations:0,cancellations:0,checkIns:0,checkOuts:0,roomNights:0,availableRoomNights:0});
   totals.occupancyRate=totals.availableRoomNights?Math.round(totals.roomNights/totals.availableRoomNights*1000)/10:0;
   res.json({range:{start:startText,end:endText},summary:totals,branches:branchReports});
 }));
