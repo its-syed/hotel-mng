@@ -85,6 +85,7 @@ const setBranchContext=async(req,user)=>{
   return;
  }
  if(!assignments.length)throw new Error("Your account is not assigned to an active branch. Contact the administrator.");
+ if(assignments.length!==1)throw new Error("Your account must be assigned to exactly one active branch. Ask the administrator to correct your branch assignment.");
  const branch=assignments[0].branch;
  req.branchId=branch.id;req.branch=branch;
 };
@@ -116,7 +117,9 @@ app.post("/api/auth/login",asyncRoute(async(req,res)=>{
  const {email,password}=req.body;if(!email||!password)return res.status(400).json({error:"Email and password are required"});
  const user=await prisma.user.findUnique({where:{email:String(email).toLowerCase()},include:{branchAssignments:{include:{branch:true}}}});
  if(!user||!user.active||!(await bcrypt.compare(password,user.passwordHash)))return res.status(401).json({error:"Invalid email or password"});
- if(user.role!=="ADMIN"&&!user.branchAssignments.some(assignment=>assignment.branch.active))return res.status(403).json({error:"Your account is not assigned to an active branch. Contact the administrator."});
+ const activeAssignments=user.branchAssignments.filter(assignment=>assignment.branch.active);
+ if(user.role!=="ADMIN"&&!activeAssignments.length)return res.status(403).json({error:"Your account is not assigned to an active branch. Contact the administrator."});
+ if(user.role!=="ADMIN"&&activeAssignments.length!==1)return res.status(403).json({error:"Your account must be assigned to exactly one active branch. Ask the administrator to correct your branch assignment."});
  const roleRecord=user.roleId?await prisma.role.findUnique({where:{id:user.roleId}}):await prisma.role.findUnique({where:{key:user.role}});
  const branches=user.role==="ADMIN"?await prisma.branch.findMany({where:{organizationId:user.organizationId,active:true},orderBy:{name:"asc"}}):user.branchAssignments.filter(a=>a.branch.active).map(a=>a.branch);
  res.json({token:tokenFor(user),user:{id:user.id,fullName:user.fullName,email:user.email,role:user.role,roleId:user.roleId,organizationId:user.organizationId,permissions:Array.isArray(roleRecord?.permissions)?roleRecord.permissions:[],branches,isAdmin:user.role==="ADMIN"}});
@@ -564,8 +567,8 @@ app.get("/api/housekeeping", (req,res,next)=>{
 app.post("/api/housekeeping", allow("housekeeping.tasks.create"), requireBranchContext, asyncRoute(async (req,res)=>{
   const {roomId,description,assignedTo,scheduledAt,taskType}=req.body;
   if(!roomId) return res.status(400).json({error:"Choose a room for this task"});
-  const room=await prisma.room.findUnique({where:{id:roomId}});
-  if(!room) return res.status(404).json({error:"Room not found"});
+  const room=await prisma.room.findFirst({where:{id:roomId,...branchScope(req)}});
+  if(!room) return res.status(404).json({error:"Room not found in the selected branch"});
   if(room.archivedAt) return res.status(409).json({error:"Archived rooms cannot be used for bookings or housekeeping"});
   const scheduled=scheduledAt?new Date(scheduledAt):new Date();
   if(Number.isNaN(scheduled.getTime())) return res.status(400).json({error:"Enter a valid scheduled date and time"});
