@@ -484,7 +484,7 @@ app.patch("/api/reservations/:id/status", requireBranchContext, (req,res,next)=>
  const permission=({CONFIRMED:"reservations.confirm",CANCELLED:"reservations.cancel",CHECKED_IN:"reservations.checkIn",CHECKED_OUT:"reservations.checkOut",NO_SHOW:"reservations.update"})[req.body.status]||"reservations.update";
  return allow(permission)(req,res,next);
 }, asyncRoute(async (req,res) => {
-  const {status,totalAmount,extraCharges,discount}=req.body;
+  const {status,totalAmount,extraCharges,extraChargesNote,discount,paymentMethod}=req.body;
   const current=await prisma.reservation.findFirst({where:{id:req.params.id,...branchScope(req)},include:{room:true,guest:{select:{guestAccountId:true}}}});
   if(!current) return res.status(404).json({error:"Reservation not found"});
   const transitions={
@@ -496,13 +496,15 @@ app.patch("/api/reservations/:id/status", requireBranchContext, (req,res,next)=>
     NO_SHOW:[]
   };
   if(!transitions[current.status]?.includes(status)) return res.status(409).json({error:"That status change is not allowed. Follow the reservation's next available action."});
-  let checkoutAmount,checkoutExtraCharges,checkoutDiscount;
+  let checkoutAmount,checkoutExtraCharges,checkoutExtraChargesNote,checkoutDiscount;
   if(status==="CHECKED_OUT"){
     if(totalAmount===undefined||totalAmount===null||totalAmount==="") return res.status(400).json({error:"Enter the final amount before checking out"});
     checkoutAmount=Number(totalAmount);
     checkoutExtraCharges=Number(extraCharges??0);
     checkoutDiscount=Number(discount??0);
-    if(!Number.isFinite(checkoutAmount)||checkoutAmount<0) return res.status(400).json({error:"Final amount must be a valid non-negative number"});
+    checkoutExtraChargesNote=String(extraChargesNote||"").trim()||null;
+    if(!["CASH","UPI","CARD","BANK_TRANSFER"].includes(paymentMethod)) return res.status(400).json({error:"Choose a valid payment method"});
+    if(!Number.isFinite(checkoutAmount)||checkoutAmount<=0) return res.status(400).json({error:"Final amount must be greater than zero to complete a paid checkout"});
     if(!Number.isFinite(checkoutExtraCharges)||checkoutExtraCharges<0||!Number.isFinite(checkoutDiscount)||checkoutDiscount<0) return res.status(400).json({error:"Extra charges and discount must be valid non-negative amounts"});
   }
   const now=new Date();
@@ -525,10 +527,13 @@ app.patch("/api/reservations/:id/status", requireBranchContext, (req,res,next)=>
   }
   if(status==="NO_SHOW"&&todayKey<=arrivalKey) return res.status(409).json({error:"A reservation can be marked no-show only after its check-in date has passed"});
   const updated=await prisma.$transaction(async tx=>{
-    const r=await tx.reservation.update({where:{id:current.id},data:{status,checkedInAt:status==="CHECKED_IN"?now:undefined,checkedOutAt:status==="CHECKED_OUT"?now:undefined,checkOut:status==="CHECKED_OUT"&&!current.checkOut?new Date(`${todayKey}T00:00:00.000+05:30`):undefined,totalAmount:status==="CHECKED_OUT"?checkoutAmount:undefined,extraCharges:status==="CHECKED_OUT"?checkoutExtraCharges:undefined,discount:status==="CHECKED_OUT"?checkoutDiscount:undefined},include:{room:true}});
+    const r=await tx.reservation.update({where:{id:current.id},data:{status,checkedInAt:status==="CHECKED_IN"?now:undefined,checkedOutAt:status==="CHECKED_OUT"?now:undefined,checkOut:status==="CHECKED_OUT"&&!current.checkOut?new Date(`${todayKey}T00:00:00.000+05:30`):undefined,totalAmount:status==="CHECKED_OUT"?checkoutAmount:undefined,extraCharges:status==="CHECKED_OUT"?checkoutExtraCharges:undefined,extraChargesNote:status==="CHECKED_OUT"?checkoutExtraChargesNote:undefined,discount:status==="CHECKED_OUT"?checkoutDiscount:undefined},include:{room:true}});
     await tx.reservationStatusHistory.create({data:{reservationId:r.id,fromStatus:current.status,toStatus:status,changedBy:req.user.fullName||req.user.email||"Staff"}});
     if(status==="CHECKED_IN") await tx.room.update({where:{id:r.roomId},data:{occupancyStatus:"OCCUPIED"}});
-    if(status==="CHECKED_OUT") await tx.room.update({where:{id:r.roomId},data:{occupancyStatus:"AVAILABLE",housekeepingStatus:"DIRTY"}});
+    if(status==="CHECKED_OUT"){
+      await tx.room.update({where:{id:r.roomId},data:{occupancyStatus:"AVAILABLE",housekeepingStatus:"DIRTY"}});
+      await tx.payment.create({data:{paymentCode:"PAY"+Date.now().toString().slice(-8),guestId:current.guestId,reservationId:current.id,branchId:current.branchId,amount:checkoutAmount,method:paymentMethod,status:"PAID",paidAt:now}});
+    }
     return r;
   });
   if(current.guest?.guestAccountId)io.to("guest:"+current.guest.guestAccountId).emit("reservation:updated",{bookingCode:updated.bookingCode,status:updated.status});
@@ -624,7 +629,7 @@ app.patch("/api/housekeeping/:id/status", requireBranchContext, (req,res,next)=>
 app.get("/api/payments", allow("payments.view"), asyncRoute(async (req,res)=>res.json(await prisma.payment.findMany({where:branchScope(req),include:{guest:true,reservation:true,branch:true},orderBy:{paidAt:"desc"}}))));
 app.post("/api/payments", allow("payments.record"), requireBranchContext, asyncRoute(async (req,res)=>{
   const {guestId,reservationId,amount,method,reference}=req.body;
-  if(!guestId||amount==null||!["CASH","UPI","CARD","ONLINE"].includes(method)) return res.status(400).json({error:"Guest, amount and valid payment method are required"});
+  if(!guestId||amount==null||!["CASH","UPI","CARD","BANK_TRANSFER","ONLINE"].includes(method)) return res.status(400).json({error:"Guest, amount and valid payment method are required"});
   const guest=await prisma.guest.findFirst({where:{id:guestId,organizationId:req.organizationId}});if(!guest)return res.status(404).json({error:"Guest not found in this organization"});
   if(reservationId){const reservation=await prisma.reservation.findFirst({where:{id:reservationId,branchId:req.branchId}});if(!reservation)return res.status(404).json({error:"Reservation not found in the selected branch"});}
   res.status(201).json(await prisma.payment.create({data:{paymentCode:"PAY"+Date.now().toString().slice(-8),guestId,reservationId:reservationId||null,branchId:req.branchId,amount,method,reference},include:{guest:true}}));
