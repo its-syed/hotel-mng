@@ -3446,3 +3446,8 @@ td .custom-select-trigger{min-height:34px;padding:7px 9px;font-size:12px}
 .reports-status-split small{font-size:11px;color:#718188;font-weight:600}
 .reports-status-split b{font:800 25px Inter;color:#203940;overflow-wrap:anywhere}
 @media(max-width:600px){.reports-status-split b{font-size:21px}}
+
+/* Checkout modal usability and consistent number fields */
+.modal-head{position:sticky;top:-22px;z-index:3;display:flex;align-items:center;justify-content:space-between;margin:-22px -22px 18px;padding:22px 22px 12px;background:#fff}
+input[type="number"]{-moz-appearance:textfield}
+input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
