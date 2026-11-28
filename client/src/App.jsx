@@ -114,7 +114,7 @@ export default function App(){
  async function confirmCheckout(e){
   e.preventDefault();
   const amount=Number(checkoutForm.finalAmount);
-  if(!Number.isFinite(amount)||amount<0){notify("Enter a valid final amount");return;}
+  if(!Number.isFinite(amount)||amount<=0){notify("Final amount must be greater than zero to complete a paid checkout");return;}
   setBusy(true);
   try{
    await request("/reservations/"+checkoutReservation.id+"/status",{method:"PATCH",body:JSON.stringify({status:"CHECKED_OUT",totalAmount:amount,extraCharges:Number(checkoutForm.extraCharges)||0,extraChargesNote:checkoutForm.extraChargesNote.trim(),discount:Number(checkoutForm.discount)||0,paymentMethod:checkoutForm.paymentMethod})});
