@@ -84,7 +84,7 @@ model StaffBranch {
   branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
-  @@unique([userId, branchId])
+  userId    String   @unique
   @@index([branchId])
 }
 
