@@ -683,6 +683,7 @@ app.patch("/api/staff/:id/role",adminOnly,asyncRoute(async(req,res)=>{const role
 app.delete("/api/staff/:id",adminOnly,asyncRoute(async(req,res)=>{
  const current=await prisma.user.findFirst({where:{id:req.params.id,organizationId:req.organizationId}});
  if(!current)return res.status(404).json({error:"Staff member not found"});
+ if(current.role==="ADMIN")return res.status(403).json({error:"Administrator accounts cannot be deleted"});
  if(current.active)return res.status(409).json({error:"Deactivate this account before deleting it"});
  if(current.id===req.user.id)return res.status(400).json({error:"You cannot delete your own account"});
  const result=await prisma.$transaction(async tx=>{
