@@ -465,6 +465,7 @@ app.post("/api/reservations", allow("reservations.create"), requireBranchContext
   const room=await prisma.room.findFirst({where:{id:roomId,...branchScope(req)}});
   if(!room) return res.status(404).json({error:"Room not found"});
   const guest=await prisma.guest.findFirst({where:{id:guestId,organizationId:req.organizationId}});
+  if(guest?.archivedAt)return res.status(409).json({error:"Archived guests cannot be used for new reservations. Restore the guest first."});
   if(!guest)return res.status(404).json({error:"Guest not found in this organization"});
   if(room.archivedAt) return res.status(409).json({error:"Archived rooms cannot be used for bookings or housekeeping"});
   if(room.occupancyStatus==="OUT_OF_ORDER") return res.status(409).json({error:"This room is out of order"});
@@ -543,13 +544,14 @@ app.patch("/api/reservations/:id/status", requireBranchContext, (req,res,next)=>
   res.json(updated);
 }));
 
-app.get("/api/guests", allow("guests.view"), asyncRoute(async (req,res)=>{const records=await prisma.guest.findMany({where:{organizationId:req.organizationId},orderBy:{createdAt:"desc"}});const seenAccounts=new Set();res.json(records.filter(guest=>{if(!guest.guestAccountId)return true;if(seenAccounts.has(guest.guestAccountId))return false;seenAccounts.add(guest.guestAccountId);return true;}));}));
+app.get("/api/guests", allow("guests.view"), asyncRoute(async (req,res)=>{const archived=req.query.archived==="true";const records=await prisma.guest.findMany({where:{organizationId:req.organizationId,archivedAt:archived?{not:null}:null},orderBy:{createdAt:"desc"}});const seenAccounts=new Set();res.json(records.filter(guest=>{if(!guest.guestAccountId)return true;if(seenAccounts.has(guest.guestAccountId))return false;seenAccounts.add(guest.guestAccountId);return true;}));}));
 app.post("/api/guests", allow("guests.create"), asyncRoute(async (req,res)=>{
   const {fullName,email,idType,idNumber}=req.body;
   const phone=normalizePhone(req.body.phone);
   if(!fullName||!isValidIndianMobile(phone)) return res.status(400).json({error:"Enter a guest name and a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9"});
   res.status(201).json(await prisma.guest.create({data:{organizationId:req.organizationId,fullName,phone,email,idType,idNumber}}));
 }));
+app.patch("/api/guests/:id/archive",allow("guests.update"),asyncRoute(async(req,res)=>{const guest=await prisma.guest.findFirst({where:{id:req.params.id,organizationId:req.organizationId}});if(!guest)return res.status(404).json({error:"Guest not found in this organization"});const archived=req.body.archived===true;const updated=await prisma.guest.update({where:{id:guest.id},data:{archivedAt:archived?new Date():null}});res.json(updated);}));
 
 app.get("/api/housekeeping/assignees",allow("housekeeping.tasks.assign"),requireBranchContext,asyncRoute(async(req,res)=>{const users=await prisma.user.findMany({where:{active:true,organizationId:req.organizationId,branchAssignments:{some:{branchId:req.branchId}}},select:{id:true,fullName:true,role:true,active:true,roleRecord:{select:{name:true,permissions:true}}},orderBy:{fullName:"asc"}});res.json(users.filter(user=>Array.isArray(user.roleRecord?.permissions)&&user.role!=="ADMIN"&&user.roleRecord.permissions.includes("housekeeping.tasks.eligibleForAssignment")));}));
 
