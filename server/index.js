@@ -340,7 +340,7 @@ app.get("/api/reports", allow("reports.view"), asyncRoute(async (req,res)=>{
     return {
       id:branch.id,name:branch.name,code:branch.code,
       revenue:revenueData.revenue,paymentCount:revenueData.paymentCount,
-      reservations:scheduled.length,confirmedReservations:scheduled.filter(item=>item.status==="CONFIRMED").length,cancellations:scheduled.filter(item=>item.status==="CANCELLED").length,
+      reservations:scheduled.length,confirmedReservations:branchReservations.filter(item=>["CONFIRMED","CHECKED_IN","CHECKED_OUT"].includes(item.status)).length,cancellations:scheduled.filter(item=>item.status==="CANCELLED").length,
       checkIns:branchReservations.filter(item=>inRange(item.checkedInAt)).length,
       checkOuts:branchReservations.filter(item=>inRange(item.checkedOutAt)).length,
       occupancyRate:availableRoomNights?Math.round(roomNights/availableRoomNights*1000)/10:0,
@@ -629,13 +629,13 @@ app.patch("/api/housekeeping/:id/status", requireBranchContext, (req,res,next)=>
   res.json({...result.task,room:result.room});
 }));
 
-app.get("/api/payments", allow("payments.view"), asyncRoute(async (req,res)=>res.json(await prisma.payment.findMany({where:branchScope(req),include:{guest:true,reservation:true,branch:true},orderBy:{paidAt:"desc"}}))));
+app.get("/api/payments", allow("payments.view"), asyncRoute(async (req,res)=>res.json(await prisma.payment.findMany({where:branchScope(req),include:{guest:true,reservation:{include:{room:true}},branch:true},orderBy:{paidAt:"desc"}}))));
 app.post("/api/payments", allow("payments.record"), requireBranchContext, asyncRoute(async (req,res)=>{
   const {guestId,reservationId,amount,method,reference}=req.body;
   if(!guestId||amount==null||!["CASH","UPI","CARD","BANK_TRANSFER","ONLINE"].includes(method)) return res.status(400).json({error:"Guest, amount and valid payment method are required"});
   const guest=await prisma.guest.findFirst({where:{id:guestId,organizationId:req.organizationId}});if(!guest)return res.status(404).json({error:"Guest not found in this organization"});
-  if(reservationId){const reservation=await prisma.reservation.findFirst({where:{id:reservationId,branchId:req.branchId}});if(!reservation)return res.status(404).json({error:"Reservation not found in the selected branch"});}
-  res.status(201).json(await prisma.payment.create({data:{paymentCode:"PAY"+Date.now().toString().slice(-8),guestId,reservationId:reservationId||null,branchId:req.branchId,amount,method,reference},include:{guest:true}}));
+  if(reservationId){const reservation=await prisma.reservation.findFirst({where:{id:reservationId,branchId:req.branchId,guestId}});if(!reservation)return res.status(404).json({error:"Choose a reservation belonging to this guest in the selected branch"});}
+  res.status(201).json(await prisma.payment.create({data:{paymentCode:"PAY"+Date.now().toString().slice(-8),guestId,reservationId:reservationId||null,branchId:req.branchId,amount,method,reference},include:{guest:true,reservation:{include:{room:true}}}}));
 }));
 
 app.get("/api/room-rack", allow("rooms.view"), asyncRoute(async (req,res)=>{
@@ -654,7 +654,7 @@ app.get("/api/room-rack", allow("rooms.view"), asyncRoute(async (req,res)=>{
 }));
 
 app.use((err,_req,res,_next)=>{console.error(err);res.status(500).json({error:err.code==="P2002"?"That record already exists": "Server error. Check the server logs."});});
-app.get("/api/staff",allow("staff.view"),asyncRoute(async(req,res)=>res.json(await prisma.user.findMany({where:{organizationId:req.organizationId,...(req.branchId?{branchAssignments:{some:{branchId:req.branchId}}}:{})},include:{branchAssignments:{include:{branch:{select:{id:true,name:true,code:true}}}},roleRecord:{select:{name:true,permissions:true}}},orderBy:{createdAt:"desc"}}))));
+app.get("/api/staff",allow("staff.view"),asyncRoute(async(req,res)=>res.json(await prisma.user.findMany({where:{organizationId:req.organizationId,...(req.user?.role==="ADMIN"?(req.branchId?{OR:[{role:"ADMIN"},{branchAssignments:{some:{branchId:req.branchId}}}]}:{}):{role:{not:"ADMIN"},...(req.branchId?{branchAssignments:{some:{branchId:req.branchId}}}:{})})},include:{branchAssignments:{include:{branch:{select:{id:true,name:true,code:true}}}},roleRecord:{select:{name:true,permissions:true}}},orderBy:{createdAt:"desc"}}))));
 app.post("/api/staff",allow("staff.create"),allow("roles.assign"),adminOnly,asyncRoute(async(req,res)=>{
  const {fullName,email,password,roleId}=req.body;
  if(!fullName||!email||!password||!roleId)return res.status(400).json({error:"Name, email, password and role are required"});
