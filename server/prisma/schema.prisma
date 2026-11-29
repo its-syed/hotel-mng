@@ -94,10 +94,12 @@ model Guest {
   idNumber       String?
   guestAccountId String?
   guestAccount   GuestAccount? @relation(fields: [guestAccountId], references: [id])
+  archivedAt     DateTime?
   reservations   Reservation[]
   payments       Payment[]
   createdAt      DateTime      @default(now())
   @@index([guestAccountId])
+  @@index([archivedAt])
 }
 
 model Reservation {
