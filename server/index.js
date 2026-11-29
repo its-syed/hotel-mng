@@ -680,7 +680,25 @@ app.patch("/api/staff/:id/branch",adminOnly,asyncRoute(async(req,res)=>{
 }));
 app.patch("/api/staff/:id/active",asyncRoute(async(req,res)=>{const isAdmin=req.user?.role==="ADMIN",isManager=req.user?.role==="MANAGER"&&req.body.active===false;if(!isAdmin&&!isManager)return res.status(403).json({error:"Only Admin or Manager can change staff access"});if(req.params.id===req.user.id&&req.body.active===false)return res.status(400).json({error:"You cannot deactivate your own account"});const scope={id:req.params.id,organizationId:req.organizationId,...(isManager?{branchAssignments:{some:{branchId:req.branchId}}}:{})};const current=await prisma.user.findFirst({where:scope});if(!current)return res.status(404).json({error:"Staff member not found in your branch"});if(current.role==="ADMIN"||(current.role==="MANAGER"&&!isAdmin))return res.status(403).json({error:"Managers cannot deactivate administrator or manager accounts"});if(req.body.active===true){const validRole=current.roleId?await prisma.role.findUnique({where:{id:current.roleId}}):await prisma.role.findUnique({where:{key:current.role}});if(!validRole)return res.status(409).json({error:"Assign a valid role before reactivating this account"});}res.json(await prisma.user.update({where:{id:current.id},data:{active:Boolean(req.body.active)},select:{id:true,fullName:true,email:true,role:true,roleId:true,active:true}}));}));
 app.patch("/api/staff/:id/role",adminOnly,asyncRoute(async(req,res)=>{const role=await prisma.role.findUnique({where:{id:String(req.body.roleId||"")}});if(!role)return res.status(400).json({error:"Choose a valid role"});const current=await prisma.user.findFirst({where:{id:req.params.id,organizationId:req.organizationId}});if(!current)return res.status(404).json({error:"Staff member not found"});const updated=await prisma.user.update({where:{id:current.id},data:{role:role.key,roleId:role.id},select:{id:true,fullName:true,email:true,role:true,roleId:true,active:true}});res.json(updated);}));
-app.delete("/api/staff/:id",adminOnly,asyncRoute(async(req,res)=>{const current=await prisma.user.findFirst({where:{id:req.params.id,organizationId:req.organizationId}});if(!current)return res.status(404).json({error:"Staff member not found"});if(current.active)return res.status(409).json({error:"Deactivate this account before deleting it"});if(current.id===req.user.id)return res.status(400).json({error:"You cannot delete your own account"});const pending=await prisma.housekeepingTask.count({where:{assignedTo:current.fullName,status:{not:"COMPLETED"}}});if(pending)return res.status(409).json({error:"Reassign or unassign this staff member's unfinished housekeeping tasks first"});await prisma.$transaction(async tx=>{await tx.staffBranch.deleteMany({where:{userId:current.id}});await tx.user.update({where:{id:current.id},data:{organizationId:null}});await tx.user.delete({where:{id:current.id}});});res.json({success:true,recordsPreserved:true});}));
+app.delete("/api/staff/:id",adminOnly,asyncRoute(async(req,res)=>{
+ const current=await prisma.user.findFirst({where:{id:req.params.id,organizationId:req.organizationId}});
+ if(!current)return res.status(404).json({error:"Staff member not found"});
+ if(current.active)return res.status(409).json({error:"Deactivate this account before deleting it"});
+ if(current.id===req.user.id)return res.status(400).json({error:"You cannot delete your own account"});
+ const result=await prisma.$transaction(async tx=>{
+  const [taskHistory,statusHistory]=await Promise.all([
+   tx.housekeepingTask.count({where:{assignedTo:current.fullName}}),
+   tx.reservationStatusHistory.count({where:{changedBy:{in:[current.fullName,current.email]}}})
+  ]);
+  if(taskHistory||statusHistory)return {blocked:true};
+  await tx.staffBranch.deleteMany({where:{userId:current.id}});
+  await tx.user.update({where:{id:current.id},data:{organizationId:null}});
+  await tx.user.delete({where:{id:current.id}});
+  return {deleted:true};
+ });
+ if(result.blocked)return res.status(409).json({error:"This account is linked to operational history. Keep it deactivated to preserve staff attribution and records."});
+ res.json({success:true,recordsPreserved:true});
+}));
 
 
 app.get("/api/roles",allow("roles.view"),asyncRoute(async(_req,res)=>res.json(await prisma.role.findMany({orderBy:[{isSystem:"desc"},{name:"asc"}]}))));
