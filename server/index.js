@@ -478,11 +478,12 @@ app.patch("/api/housekeeping/:id/status", (req,res,next)=>allow(req.body.status=
   res.json({...result.task,room:result.room});
 }));
 
-app.get("/api/payments", allow("payments.view"), asyncRoute(async (_req,res)=>res.json(await prisma.payment.findMany({include:{guest:true,reservation:true},orderBy:{paidAt:"desc"}}))));
+app.get("/api/payments", allow("payments.view"), asyncRoute(async (_req,res)=>res.json(await prisma.payment.findMany({include:{guest:true,reservation:{include:{room:true}},},orderBy:{paidAt:"desc"}}))));
 app.post("/api/payments", allow("payments.record"), asyncRoute(async (req,res)=>{
   const {guestId,reservationId,amount,method,reference}=req.body;
   if(!guestId||amount==null||!["CASH","UPI","CARD","ONLINE","BANK_TRANSFER"].includes(method)) return res.status(400).json({error:"Guest, amount and valid payment method are required"});
-  res.status(201).json(await prisma.payment.create({data:{paymentCode:"PAY"+Date.now().toString().slice(-8),guestId,reservationId:reservationId||null,amount,method,reference},include:{guest:true}}));
+  if(reservationId){const reservation=await prisma.reservation.findFirst({where:{id:reservationId,guestId}});if(!reservation)return res.status(400).json({error:"Choose a reservation belonging to this guest"});}
+  res.status(201).json(await prisma.payment.create({data:{paymentCode:"PAY"+Date.now().toString().slice(-8),guestId,reservationId:reservationId||null,amount,method,reference},include:{guest:true,reservation:{include:{room:true}}}}));
 }));
 
 app.get("/api/room-rack", allow("rooms.view"), asyncRoute(async (req,res)=>{
@@ -501,7 +502,7 @@ app.get("/api/room-rack", allow("rooms.view"), asyncRoute(async (req,res)=>{
 }));
 
 app.use((err,_req,res,_next)=>{console.error(err);res.status(500).json({error:err.code==="P2002"?"That record already exists": "Server error. Check the server logs."});});
-app.get("/api/staff",allow("staff.view"),asyncRoute(async(_req,res)=>res.json(await prisma.user.findMany({select:{id:true,fullName:true,email:true,role:true,roleId:true,roleRecord:{select:{name:true,permissions:true}},active:true,createdAt:true},orderBy:{createdAt:"desc"}}))));
+app.get("/api/staff",allow("staff.view"),asyncRoute(async(req,res)=>res.json(await prisma.user.findMany({where:req.user?.role==="ADMIN"?{}:{role:{not:"ADMIN"}},select:{id:true,fullName:true,email:true,role:true,roleId:true,roleRecord:{select:{name:true,permissions:true}},active:true,createdAt:true},orderBy:{createdAt:"desc"}}))));
 app.post("/api/staff",allow("staff.create"),allow("roles.assign"),asyncRoute(async(req,res)=>{
  const {fullName,email,password,roleId}=req.body;
  if(!fullName||!email||!password||!roleId)return res.status(400).json({error:"Name, email, password and role are required"});
