@@ -551,7 +551,7 @@ app.post("/api/guests", allow("guests.create"), asyncRoute(async (req,res)=>{
   res.status(201).json(await prisma.guest.create({data:{organizationId:req.organizationId,fullName,phone,email,idType,idNumber}}));
 }));
 
-app.get("/api/housekeeping/assignees",allow("housekeeping.tasks.assign"),requireBranchContext,asyncRoute(async(req,res)=>{const users=await prisma.user.findMany({where:{active:true,organizationId:req.organizationId,branchAssignments:{some:{branchId:req.branchId}}},select:{id:true,fullName:true,role:true,active:true,roleRecord:{select:{name:true,permissions:true}}},orderBy:{fullName:"asc"}});res.json(users.filter(user=>Array.isArray(user.roleRecord?.permissions)&&user.roleRecord.permissions.includes("housekeeping.tasks.viewAssigned")));}));
+app.get("/api/housekeeping/assignees",allow("housekeeping.tasks.assign"),requireBranchContext,asyncRoute(async(req,res)=>{const users=await prisma.user.findMany({where:{active:true,organizationId:req.organizationId,branchAssignments:{some:{branchId:req.branchId}}},select:{id:true,fullName:true,role:true,active:true,roleRecord:{select:{name:true,permissions:true}}},orderBy:{fullName:"asc"}});res.json(users.filter(user=>Array.isArray(user.roleRecord?.permissions)&&user.role!=="ADMIN"&&user.roleRecord.permissions.includes("housekeeping.tasks.eligibleForAssignment")));}));
 
 app.get("/api/housekeeping", (req,res,next)=>{
  const permissions=req.user?.permissions||[];
@@ -574,7 +574,7 @@ app.post("/api/housekeeping", allow("housekeeping.tasks.create"), requireBranchC
   if(Number.isNaN(scheduled.getTime())) return res.status(400).json({error:"Enter a valid scheduled date and time"});
   if(assignedTo){
     const cleanerCandidates=await prisma.user.findMany({where:{fullName:assignedTo,active:true,organizationId:req.organizationId,branchAssignments:{some:{branchId:req.branchId}}},include:{roleRecord:true}});
-    const cleaner=cleanerCandidates.find(candidate=>Array.isArray(candidate.roleRecord?.permissions)&&candidate.roleRecord.permissions.includes("housekeeping.tasks.viewAssigned"));
+    const cleaner=cleanerCandidates.find(candidate=>Array.isArray(candidate.roleRecord?.permissions)&&candidate.role!=="ADMIN"&&candidate.roleRecord.permissions.includes("housekeeping.tasks.eligibleForAssignment"));
     if(!cleaner) return res.status(400).json({error:"Choose an active housekeeping staff member"});
   }
   const result=await prisma.$transaction(async tx=>{
@@ -604,7 +604,7 @@ app.patch("/api/housekeeping/:id/assign", allow("housekeeping.tasks.assign"), re
   if(task.status!=="PENDING") return res.status(409).json({error:"Only pending tasks can be reassigned"});
   if(assignedTo){
     const cleanerCandidates=await prisma.user.findMany({where:{fullName:assignedTo,active:true,organizationId:req.organizationId,branchAssignments:{some:{branchId:req.branchId}}},include:{roleRecord:true}});
-    const cleaner=cleanerCandidates.find(candidate=>Array.isArray(candidate.roleRecord?.permissions)&&candidate.roleRecord.permissions.includes("housekeeping.tasks.viewAssigned"));
+    const cleaner=cleanerCandidates.find(candidate=>Array.isArray(candidate.roleRecord?.permissions)&&candidate.role!=="ADMIN"&&candidate.roleRecord.permissions.includes("housekeeping.tasks.eligibleForAssignment"));
     if(!cleaner) return res.status(400).json({error:"Choose an active housekeeping staff member"});
   }
   res.json(await prisma.housekeepingTask.update({where:{id:task.id},data:{assignedTo:assignedTo||null},include:{room:true}}));
