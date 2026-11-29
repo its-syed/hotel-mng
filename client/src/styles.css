@@ -3451,3 +3451,5 @@ td .custom-select-trigger{min-height:34px;padding:7px 9px;font-size:12px}
 .modal-head{position:sticky;top:-22px;z-index:3;display:flex;align-items:center;justify-content:space-between;margin:-22px -22px 18px;padding:22px 22px 12px;background:#fff}
 input[type="number"]{-moz-appearance:textfield}
 input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+.password-input-wrap{display:flex;align-items:center;position:relative}.password-input-wrap input{flex:1;min-width:0;padding-right:62px!important}.password-toggle{position:absolute;right:7px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--teal);font-size:10px;font-weight:700;padding:6px;cursor:pointer}.password-toggle:focus-visible{outline:2px solid var(--teal);outline-offset:2px;border-radius:4px}
