@@ -14,7 +14,7 @@ const permissionGroups = {
   rooms: ["rooms.view", "rooms.create", "rooms.update", "rooms.delete", "rooms.updateAvailability"],
   reservations: ["reservations.view", "reservations.create", "reservations.update", "reservations.confirm", "reservations.cancel", "reservations.checkIn", "reservations.checkOut"],
   guests: ["guests.view", "guests.create", "guests.update"],
-  housekeeping: ["housekeeping.tasks.viewAll", "housekeeping.tasks.viewAssigned", "housekeeping.tasks.create", "housekeeping.tasks.assign", "housekeeping.tasks.start", "housekeeping.tasks.complete", "housekeeping.status.update"],
+  housekeeping: ["housekeeping.tasks.viewAll", "housekeeping.tasks.viewAssigned", "housekeeping.tasks.eligibleForAssignment", "housekeeping.tasks.create", "housekeeping.tasks.assign", "housekeeping.tasks.start", "housekeeping.tasks.complete", "housekeeping.status.update"],
   payments: ["payments.view", "payments.record", "payments.refunds.process", "payments.refunds.approve"],
   staff: ["staff.view", "staff.create", "staff.update", "staff.deactivate"],
   roles: ["roles.view", "roles.create", "roles.update", "roles.assign"],
@@ -64,7 +64,7 @@ const roles = [
     permissions: [
       "dashboard.view",
       "rooms.view",
-      "housekeeping.tasks.viewAssigned", "housekeeping.tasks.start", "housekeeping.tasks.complete", "housekeeping.status.update"
+      "housekeeping.tasks.viewAssigned", "housekeeping.tasks.eligibleForAssignment", "housekeeping.tasks.start", "housekeeping.tasks.complete", "housekeeping.status.update"
     ]
   }
 ];
@@ -88,6 +88,15 @@ try {
       update: {name: role.name, description: role.description, isSystem: true},
       create: {...role, isSystem: true}
     });
+    if (role.key === "HOUSEKEEPING") {
+      const currentPermissions = Array.isArray(savedRole.permissions) ? savedRole.permissions : [];
+      if (!currentPermissions.includes("housekeeping.tasks.eligibleForAssignment")) {
+        await prisma.role.update({
+          where: {id: savedRole.id},
+          data: {permissions: [...currentPermissions, "housekeeping.tasks.eligibleForAssignment"]}
+        });
+      }
+    }
     await prisma.user.updateMany({
       where: {role: role.key, roleId: null},
       data: {roleId: savedRole.id}
