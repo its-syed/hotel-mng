@@ -37,7 +37,7 @@ io.use(async(socket,next)=>{
   const user=await prisma.user.findUnique({where:{id:payload.sub},include:{roleRecord:true,branchAssignments:{include:{branch:true}}}});
   if(!user||!user.active)return next(new Error("Staff account is inactive"));
   const permissions=Array.isArray(user.roleRecord?.permissions)?user.roleRecord.permissions:[];
-  if(user.role!=="ADMIN"&&!permissions.includes("*")&&!permissions.includes("reservations.view"))return next(new Error("Not authorized"));
+  if(user.role!=="ADMIN"&&!permissions.includes("*")&&!permissions.length)return next(new Error("Not authorized"));
   socket.data.kind="staff";socket.data.organizationId=user.organizationId;socket.data.isAdmin=user.role==="ADMIN";socket.data.branchIds=user.branchAssignments.filter(a=>a.branch.active).map(a=>a.branchId);return next();
  }catch{return next(new Error("Unauthorized"));}
 });
@@ -228,6 +228,19 @@ app.post("/api/public/booking-status",asyncRoute(async(req,res)=>{
  res.json({bookingCode:booking.bookingCode,status:booking.status,room:booking.room.number,category:booking.room.category,checkIn:booking.checkIn,checkOut:booking.checkOut});
 }));
 app.use("/api",(req,res,next)=>{if(req.path.startsWith("/auth/")||req.path.startsWith("/public/"))return next();authenticate(req,res,next);});
+app.use("/api",(req,res,next)=>{
+ if(!["POST","PUT","PATCH","DELETE"].includes(req.method))return next();
+ const sendJson=res.json.bind(res);
+ res.json=function(payload){
+  if(res.statusCode>=200&&res.statusCode<300&&req.user?.organizationId){
+   const event={branchId:req.branchId||null,resource:String(req.path||"").split("/").filter(Boolean)[0]||"data",method:req.method,actorId:req.user.id||null};
+   if(event.branchId)io.to("staff:branch:"+event.branchId).emit("data:changed",event);
+   io.to("staff:org:"+req.user.organizationId).emit("data:changed",event);
+  }
+  return sendJson(payload);
+ };
+ next();
+});
 
 const adminOnly=(req,res,next)=>req.user?.role==="ADMIN"?next():res.status(403).json({error:"Only an organization administrator can manage branches"});
 app.get("/api/branches",adminOnly,asyncRoute(async(req,res)=>{
