@@ -670,12 +670,18 @@ app.get("/api/room-rack", allow("rooms.view"), asyncRoute(async (req,res)=>{
 
 app.use((err,_req,res,_next)=>{console.error(err);res.status(500).json({error:err.code==="P2002"?"That record already exists": "Server error. Check the server logs."});});
 app.get("/api/staff",allow("staff.view"),asyncRoute(async(req,res)=>res.json(await prisma.user.findMany({where:{organizationId:req.organizationId,...(req.user?.role==="ADMIN"?(req.branchId?{OR:[{role:"ADMIN"},{branchAssignments:{some:{branchId:req.branchId}}}]}:{}):{role:{not:"ADMIN"},...(req.branchId?{branchAssignments:{some:{branchId:req.branchId}}}:{})})},include:{branchAssignments:{include:{branch:{select:{id:true,name:true,code:true}}}},roleRecord:{select:{name:true,permissions:true}}},orderBy:{createdAt:"desc"}}))));
-app.post("/api/staff",allow("staff.create"),allow("roles.assign"),adminOnly,asyncRoute(async(req,res)=>{
+app.post("/api/staff",asyncRoute(async(req,res)=>{
+ if(!["ADMIN","MANAGER"].includes(req.user?.role))return res.status(403).json({error:"Only Admin or Manager can create staff accounts"});
  const {fullName,email,password,roleId}=req.body;
  if(!fullName||!email||!password||!roleId)return res.status(400).json({error:"Name, email, password and role are required"});
  const selectedRole=await prisma.role.findUnique({where:{id:roleId}});
  if(!selectedRole)return res.status(400).json({error:"Choose a valid role"});
- const branchId=selectedRole.key==="ADMIN"?null:String(req.body.branchId||req.branchId||"").trim();
+ if(req.user.role==="MANAGER"){
+  const roleName=String(selectedRole.name||"").trim().toLowerCase();
+  const allowedRole=selectedRole.isSystem&&(["RECEPTIONIST","HOUSEKEEPING","HOUSEKEEPING_STAFF","CLEANER"].includes(selectedRole.key)||["receptionist","housekeeping","housekeeping staff"].includes(roleName));
+  if(!allowedRole)return res.status(403).json({error:"Managers can create only Receptionist or Housekeeping staff accounts"});
+ }
+ const branchId=selectedRole.key==="ADMIN"?null:String(req.user.role==="MANAGER"?(req.branchId||""):(req.body.branchId||req.branchId||"")).trim();
  if(selectedRole.key!=="ADMIN"&&!branchId)return res.status(400).json({error:"Select a branch for this staff member"});
  if(branchId){const branch=await prisma.branch.findFirst({where:{id:branchId,organizationId:req.organizationId,active:true}});if(!branch)return res.status(400).json({error:"Choose an active branch in this organization"});}
  const passwordHash=await bcrypt.hash(password,12);
