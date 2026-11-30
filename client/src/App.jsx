@@ -87,6 +87,23 @@ export default function App(){
  useEffect(()=>{if(DEV_AUTH_BYPASS){setAuthChecked(true);return;}const token=localStorage.getItem("ezystay_token");if(!token){setAuthChecked(true);setLoading(false);return;}request("/auth/me").then(u=>{setUser(u);setAuthChecked(true)}).catch(()=>{localStorage.removeItem("ezystay_token");setAuthChecked(true)});},[]);
  useEffect(()=>{if(user&&branchContext)refresh()},[user,branchContext?.activeBranchId]);
  useEffect(()=>{if(!user)return;ACTIVE_BRANCH_ID=null;setSelectedBranchId("");request("/branches/context").then(context=>{const id=context.activeBranchId||(context.isAdmin?(context.branches?.find(branch=>branch.code==="MAIN")?.id||context.branches?.[0]?.id||""):"");const selectedBranch=context.branches?.find(branch=>branch.id===id)||null;setBranchContext({...context,activeBranchId:id||null,branch:selectedBranch});ACTIVE_BRANCH_ID=id||null;setSelectedBranchId(id)}).catch(e=>notify(e.message))},[user]);
+ useEffect(()=>{
+  if(!user||!branchContext)return;
+  const socket=io(SOCKET_URL,{auth:{token:localStorage.getItem("ezystay_token")||undefined}});
+  const handleChange=event=>{
+   if(event?.actorId&&user.id&&event.actorId===user.id)return;
+   if(selectedBranchId&&event?.branchId&&event.branchId!==selectedBranchId)return;
+   refresh();
+   if(page==="Reports")setReportReload(value=>value+1);
+   if(page==="Room Rack")request("/room-rack?mode="+rackMode+"&date="+rackDate).then(setRack).catch(e=>notify(e.message));
+   if(page==="Rooms"&&showArchivedRooms)request("/rooms?archived=true").then(setArchivedRooms).catch(e=>notify(e.message));
+   if(page==="Branches"&&user.role==="ADMIN")request("/branches").then(branches=>setBranchContext(current=>({...current,branches}))).catch(e=>notify(e.message));
+   if(page==="Staff"&&can("staff.view"))request("/staff").then(setStaff).catch(e=>notify(e.message));
+   if(page==="Housekeeping"&&can("housekeeping.tasks.assign"))request("/housekeeping/assignees").then(setStaff).catch(e=>notify(e.message));
+  };
+  socket.on("data:changed",handleChange);
+  return()=>{socket.off("data:changed",handleChange);socket.disconnect()};
+ },[user,branchContext?.activeBranchId,selectedBranchId,page,rackMode,rackDate,showArchivedRooms]);
  useEffect(()=>{if(!user||!can("reservations.view"))return;let initialized=false,previousIds=new Set();const poll=async()=>{try{const list=await request("/reservations?status=PENDING&source=WEBSITE");const ids=new Set(list.map(r=>r.id));const readIds=new Set(JSON.parse(localStorage.getItem("ezystay_read_website_requests")||"[]"));setWebsiteRequests(list);setReservations(current=>{const merged=new Map(current.map(item=>[item.id,item]));list.forEach(item=>merged.set(item.id,item));return [...merged.values()].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt))});setUnreadRequestIds(list.filter(r=>!readIds.has(r.id)).map(r=>r.id));if(initialized){const added=list.filter(r=>!previousIds.has(r.id));if(added.length)notify(added.length===1?"New website booking request received":added.length+" new website booking requests received");}previousIds=ids;initialized=true;}catch(e){/* Notification polling can retry on the next interval. */}};poll();const timer=setInterval(poll,20000);const socket=io(SOCKET_URL,{auth:{token:localStorage.getItem("ezystay_token")||undefined}});socket.on("reservation:created",poll);return()=>{clearInterval(timer);socket.off("reservation:created",poll);socket.disconnect()}},[user]);
  useEffect(()=>{if(!user)return;if(page==="Branches"&&user.role==="ADMIN")request("/branches").then(branches=>setBranchContext(current=>({...current,branches}))).catch(e=>notify(e.message));if(page==="Staff"&&can("staff.view")){request("/staff").then(setStaff).catch(e=>notify(e.message));request("/roles").then(setRoleRecords).catch(e=>notify(e.message));}if(page==="Housekeeping"&&can("housekeeping.tasks.assign"))request("/housekeeping/assignees").then(setStaff).catch(e=>notify(e.message));if(page==="Roles & Permissions"&&can("roles.view"))request("/roles").then(list=>{setRoleRecords(list);setSelectedRoleId(current=>current||list[0]?.id||"")}).catch(e=>notify(e.message))},[user,page,selectedBranchId]);
  useEffect(()=>{if(page!=="Reports"||!user||!can("reports.view"))return;let cancelled=false;setReportLoading(true);request("/reports?start="+reportStart+"&end="+reportEnd).then(result=>{if(!cancelled)setReportData(result)}).catch(e=>{if(!cancelled)notify(e.message)}).finally(()=>{if(!cancelled)setReportLoading(false)});return()=>{cancelled=true}},[user,page,reportStart,reportEnd,selectedBranchId,reportReload]);
