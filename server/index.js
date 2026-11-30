@@ -532,7 +532,7 @@ app.patch("/api/staff/:id/reset-password",asyncRoute(async(req,res)=>{
  if(!current)return res.status(404).json({error:"Staff member not found"});
  if(req.user.role==="MANAGER"){
   const roleName=String(current.roleRecord?.name||"").trim().toLowerCase();
-  const allowedRole=["RECEPTIONIST","HOUSEKEEPING","HOUSEKEEPING_STAFF","CLEANER"].includes(current.role)||["receptionist","housekeeping","housekeeping staff"].includes(roleName);
+  const allowedRole=Boolean(current.roleRecord?.isSystem)&&(["RECEPTIONIST","HOUSEKEEPING","HOUSEKEEPING_STAFF","CLEANER"].includes(current.role)||["receptionist","housekeeping","housekeeping staff"].includes(roleName));
   if(!allowedRole)return res.status(403).json({error:"Managers can reset passwords only for Receptionist or Housekeeping staff"});
  }
  const password=String(req.body.password||""),confirmPassword=String(req.body.confirmPassword||"");
