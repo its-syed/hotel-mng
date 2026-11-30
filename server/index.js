@@ -507,11 +507,18 @@ app.get("/api/room-rack", allow("rooms.view"), asyncRoute(async (req,res)=>{
 
 app.use((err,_req,res,_next)=>{console.error(err);res.status(500).json({error:err.code==="P2002"?"That record already exists": "Server error. Check the server logs."});});
 app.get("/api/staff",allow("staff.view"),asyncRoute(async(req,res)=>res.json(await prisma.user.findMany({where:req.user?.role==="ADMIN"?{}:{role:{not:"ADMIN"}},select:{id:true,fullName:true,email:true,role:true,roleId:true,roleRecord:{select:{name:true,permissions:true}},active:true,createdAt:true},orderBy:{createdAt:"desc"}}))));
-app.post("/api/staff",allow("staff.create"),allow("roles.assign"),asyncRoute(async(req,res)=>{
+app.post("/api/staff",asyncRoute(async(req,res)=>{
+ if(!["ADMIN","MANAGER"].includes(req.user?.role))return res.status(403).json({error:"Only Admin or Manager can create staff accounts"});
+
  const {fullName,email,password,roleId}=req.body;
  if(!fullName||!email||!password||!roleId)return res.status(400).json({error:"Name, email, password and role are required"});
  const selectedRole=await prisma.role.findUnique({where:{id:roleId}});
  if(!selectedRole)return res.status(400).json({error:"Choose a valid role"});
+ if(req.user.role==="MANAGER"){
+  const roleName=String(selectedRole.name||"").trim().toLowerCase();
+  const allowedRole=selectedRole.isSystem&&(["RECEPTIONIST","HOUSEKEEPING","HOUSEKEEPING_STAFF","CLEANER"].includes(selectedRole.key)||["receptionist","housekeeping","housekeeping staff"].includes(roleName));
+  if(!allowedRole)return res.status(403).json({error:"Managers can create only Receptionist or Housekeeping staff accounts"});
+ }
  const passwordHash=await bcrypt.hash(password,12);
  const user=await prisma.user.create({data:{fullName,email:String(email).toLowerCase(),passwordHash,role:selectedRole.key,roleId:selectedRole.id},select:{id:true,fullName:true,email:true,role:true,roleId:true,active:true}});
  res.status(201).json(user);
