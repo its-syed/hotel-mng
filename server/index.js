@@ -36,17 +36,18 @@ io.use(async(socket,next)=>{
   }
   const user=await prisma.user.findUnique({where:{id:payload.sub},include:{roleRecord:true,branchAssignments:{include:{branch:true}}}});
   if(!user||!user.active)return next(new Error("Staff account is inactive"));
+  if((payload.sessionVersion??0)!==(user.sessionVersion??0))return next(new Error("Session invalidated"));
   const permissions=Array.isArray(user.roleRecord?.permissions)?user.roleRecord.permissions:[];
   if(user.role!=="ADMIN"&&!permissions.includes("*")&&!permissions.length)return next(new Error("Not authorized"));
-  socket.data.kind="staff";socket.data.organizationId=user.organizationId;socket.data.isAdmin=user.role==="ADMIN";socket.data.branchIds=user.branchAssignments.filter(a=>a.branch.active).map(a=>a.branchId);return next();
+  socket.data.kind="staff";socket.data.staffUserId=user.id;socket.data.organizationId=user.organizationId;socket.data.isAdmin=user.role==="ADMIN";socket.data.branchIds=user.branchAssignments.filter(a=>a.branch.active).map(a=>a.branchId);return next();
  }catch{return next(new Error("Unauthorized"));}
 });
 io.on("connection",socket=>{
  if(socket.data.kind==="guest")socket.join("guest:"+socket.data.guestAccountId);
- if(socket.data.kind==="staff"){if(socket.data.isAdmin&&socket.data.organizationId)socket.join("staff:org:"+socket.data.organizationId);else socket.data.branchIds.forEach(id=>socket.join("staff:branch:"+id));}
+ if(socket.data.kind==="staff"){socket.join("staff:"+socket.data.staffUserId);if(socket.data.isAdmin&&socket.data.organizationId)socket.join("staff:org:"+socket.data.organizationId);else socket.data.branchIds.forEach(id=>socket.join("staff:branch:"+id));}
 });
 
-const tokenFor=user=>jwt.sign({sub:user.id,role:user.role,email:user.email},jwtSecret,{expiresIn:"12h"});
+const tokenFor=user=>jwt.sign({sub:user.id,role:user.role,email:user.email,sessionVersion:user.sessionVersion??0},jwtSecret,{expiresIn:"12h"});
 const guestTokenFor=account=>jwt.sign({sub:account.id,type:"guest"},jwtSecret,{expiresIn:"30d"});
 const guestAuthenticate=asyncRoute(async(req,res,next)=>{
  const token=(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
@@ -101,6 +102,7 @@ const authenticate=asyncRoute(async(req,res,next)=>{
   const payload=jwt.verify(token,JWT_SECRET||"development-only-change-me");
   const user=await prisma.user.findUnique({where:{id:payload.sub},include:{roleRecord:true,branchAssignments:{include:{branch:true}}}});
   if(!user||!user.active)return res.status(401).json({error:"Account is inactive"});
+   if((payload.sessionVersion??0)!==(user.sessionVersion??0))return res.status(401).json({error:"Your password was changed. Please sign in again."});
   user.permissions=Array.isArray(user.roleRecord?.permissions)?user.roleRecord.permissions:[];
   await setBranchContext(req,user);
   req.user=user;next();
@@ -698,6 +700,26 @@ app.patch("/api/staff/:id/branch",adminOnly,asyncRoute(async(req,res)=>{
  if(!branch)return res.status(400).json({error:"Choose an active branch in this organization"});
  await prisma.$transaction(async tx=>{await tx.staffBranch.deleteMany({where:{userId:current.id}});await tx.staffBranch.create({data:{userId:current.id,branchId}});});
  res.json({success:true,message:current.fullName+" is now assigned to "+branch.name});
+}));
+app.patch("/api/staff/:id/reset-password",asyncRoute(async(req,res)=>{
+ if(!["ADMIN","MANAGER"].includes(req.user?.role))return res.status(403).json({error:"Only Admin or Manager can reset staff passwords"});
+ if(req.params.id===req.user.id)return res.status(400).json({error:"You cannot reset your own password from Staff & Access"});
+ const current=await prisma.user.findUnique({where:{id:req.params.id},include:{roleRecord:true,branchAssignments:true}});
+ if(!current)return res.status(404).json({error:"Staff member not found"});
+ if(req.user.role==="MANAGER"){
+  const roleName=String(current.roleRecord?.name||"").trim().toLowerCase();
+  const allowedRole=["RECEPTIONIST","HOUSEKEEPING","HOUSEKEEPING_STAFF","CLEANER"].includes(current.role)||["receptionist","housekeeping","housekeeping staff"].includes(roleName);
+  if(!allowedRole)return res.status(403).json({error:"Managers can reset passwords only for Receptionist or Housekeeping staff"});
+  if(!req.branchId||!current.branchAssignments.some(assignment=>assignment.branchId===req.branchId))return res.status(403).json({error:"You can reset passwords only for staff assigned to your selected branch"});
+ }
+ const password=String(req.body.password||""),confirmPassword=String(req.body.confirmPassword||"");
+ if(password.length<8||password.length>128)return res.status(400).json({error:"Password must be between 8 and 128 characters"});
+ if(password!==confirmPassword)return res.status(400).json({error:"Passwords do not match"});
+ const passwordHash=await bcrypt.hash(password,12);
+ await prisma.user.update({where:{id:current.id},data:{passwordHash,sessionVersion:{increment:1}}});
+ io.to("staff:"+current.id).emit("session:invalidated");
+ io.in("staff:"+current.id).disconnectSockets(true);
+ res.json({success:true,message:"Password reset. The staff member must sign in again."});
 }));
 app.patch("/api/staff/:id/active",asyncRoute(async(req,res)=>{const isAdmin=req.user?.role==="ADMIN",isManager=req.user?.role==="MANAGER"&&req.body.active===false;if(!isAdmin&&!isManager)return res.status(403).json({error:"Only Admin or Manager can change staff access"});if(req.params.id===req.user.id&&req.body.active===false)return res.status(400).json({error:"You cannot deactivate your own account"});const scope={id:req.params.id,organizationId:req.organizationId,...(isManager?{branchAssignments:{some:{branchId:req.branchId}}}:{})};const current=await prisma.user.findFirst({where:scope});if(!current)return res.status(404).json({error:"Staff member not found in your branch"});if(current.role==="ADMIN"||(current.role==="MANAGER"&&!isAdmin))return res.status(403).json({error:"Managers cannot deactivate administrator or manager accounts"});if(req.body.active===true){const validRole=current.roleId?await prisma.role.findUnique({where:{id:current.roleId}}):await prisma.role.findUnique({where:{key:current.role}});if(!validRole)return res.status(409).json({error:"Assign a valid role before reactivating this account"});}res.json(await prisma.user.update({where:{id:current.id},data:{active:Boolean(req.body.active)},select:{id:true,fullName:true,email:true,role:true,roleId:true,active:true}}));}));
 app.patch("/api/staff/:id/role",adminOnly,asyncRoute(async(req,res)=>{const role=await prisma.role.findUnique({where:{id:String(req.body.roleId||"")}});if(!role)return res.status(400).json({error:"Choose a valid role"});const current=await prisma.user.findFirst({where:{id:req.params.id,organizationId:req.organizationId}});if(!current)return res.status(404).json({error:"Staff member not found"});const updated=await prisma.user.update({where:{id:current.id},data:{role:role.key,roleId:role.id},select:{id:true,fullName:true,email:true,role:true,roleId:true,active:true}});res.json(updated);}));
