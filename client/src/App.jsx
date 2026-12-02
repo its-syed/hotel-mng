@@ -263,7 +263,7 @@ export default function App(){
   function openEmptySlot(room,date){
    if(!can("reservations.create"))return;
    const checkout=new Date(date+"T00:00:00");checkout.setDate(checkout.getDate()+1);
-   open("reservation",{roomId:room.id,checkIn:date,checkOut:dateKey(checkout),source:"WALK_IN"});
+   open("reservation",{roomId:room.id,checkIn:date,checkOut:dateKey(checkout),source:""});
   }
   function openRackBooking(booking){
    const full=reservations.find(item=>item.id===booking.id);
@@ -299,7 +299,7 @@ export default function App(){
        const bookings=(room.reservations||[]).filter(booking=>rackBookingFilter==="ALL"||booking.status===rackBookingFilter).map(booking=>({booking,position:bookingPosition(booking)})).filter(item=>item.position);
        return <div className="rack-gantt-room-row" style={gridStyle} key={room.id}>
         <div className="rack-gantt-room-label" title={"Room "+room.number}><b>{room.number}</b><small>{pretty(room.category)}</small></div>
-        {dates.map((date,index)=><button type="button" key={date} className={"rack-gantt-empty-cell"+(date===dateKey(new Date())?" is-today":"")} style={{gridColumn:index+2,gridRow:1}} aria-label={"Room "+room.number+", "+formatDate(date)+", create reservation"} disabled={!can("reservations.create")} onClick={()=>openEmptySlot(room,date)}/>)}
+        {dates.map((date,index)=><button type="button" key={date} className={"rack-gantt-empty-cell"+(date===dateKey(new Date())?" is-today":"")} style={{gridColumn:index+2,gridRow:1}} aria-label={"Room "+room.number+", "+formatDate(date)+", create reservation"} disabled={!can("reservations.create")||date<dateKey(new Date())} onClick={()=>openEmptySlot(room,date)}/>)}
         {bookings.map(({booking,position})=><button type="button" key={booking.id} className={"rack-gantt-booking "+(booking.status==="CHECKED_IN"?"is-checked-in":"is-confirmed")} style={{gridColumn:(position.start+2)+" / "+(position.end+2),gridRow:1}} title={booking.guest?.fullName||"Reservation"} onClick={()=>openRackBooking(booking)}>{booking.guest?.fullName||"Guest"}</button>)}
        </div>;
       })}
