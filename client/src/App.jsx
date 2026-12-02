@@ -237,6 +237,7 @@ export default function App(){
  function toggleRackFloor(floor){setRackExpandedFloors(current=>({...current,[floor]:current[floor]===undefined?false:!current[floor]}));}
  function rackPage(){
   const dates=rack?.dates||[];
+  const periodLabel=dates.length?(rackMode==="monthly"?new Date(dates[0]+"T00:00:00").toLocaleDateString("en-IN",{month:"long",year:"numeric"}):formatShortDate(dates[0])+" – "+formatShortDate(dates[dates.length-1])):"Loading…";
   const rooms=(rack?.rooms||[]).filter(room=>{
    if(rackFloorFilter!=="ALL"&&String(room.floor)!==rackFloorFilter)return false;
    if(rackTypeFilter!=="ALL"&&room.category!==rackTypeFilter)return false;
@@ -289,8 +290,7 @@ export default function App(){
     </div>
    </div>
    <Panel title="Room allocation" sub="Select a reservation to view its details. Select an empty date to start a reservation.">
-    {rack?<div className="rack-gantt-wrap"><div className="rack-gantt" style={gridStyle}>
-     <div className="rack-gantt-month-label"><button type="button" className="rack-gantt-month-nav" onClick={()=>moveRackPeriod(-1)} aria-label="Previous period" title="Previous period"><ChevronLeft size={16}/></button><span>Room</span><button type="button" className="rack-gantt-month-nav" onClick={()=>moveRackPeriod(1)} aria-label="Next period" title="Next period"><ChevronRight size={16}/></button></div>{monthGroups.map(group=><div className="rack-gantt-month" key={group.key} style={{gridColumn:"span "+group.count}}>{group.label}</div>)}
+    {rack?<><div className="rack-period-heading"><button type="button" className="rack-gantt-month-nav" onClick={()=>moveRackPeriod(-1)} aria-label="Previous period" title="Previous period"><ChevronLeft size={17}/></button><b>{periodLabel}</b><button type="button" className="rack-gantt-month-nav" onClick={()=>moveRackPeriod(1)} aria-label="Next period" title="Next period"><ChevronRight size={17}/></button></div><div className="rack-gantt-wrap"><div className="rack-gantt" style={gridStyle}>
      <div className="rack-gantt-date-label">Room</div>{dates.map(date=><div className="rack-gantt-date" key={date}><small>{new Date(date+"T00:00:00").toLocaleDateString("en-IN",{weekday:"short"})}</small><b>{Number(date.slice(8,10))}</b></div>)}
      {floors.length?floors.map(floor=><React.Fragment key={floor}>
       <button type="button" className="rack-gantt-floor" style={{gridColumn:"1 / -1"}} aria-expanded={rackExpandedFloors[floor]!==false} onClick={()=>toggleRackFloor(floor)}><ChevronDown size={15} className={rackExpandedFloors[floor]===false?"is-collapsed":""}/><b>Floor {floor}</b><span>{rooms.filter(room=>room.floor===floor).length} rooms</span></button>
@@ -303,7 +303,7 @@ export default function App(){
        </div>;
       })}
      </React.Fragment>):<div className="rack-gantt-empty">{rooms.length?"No rooms match these filters.":"No rooms found for this branch."}</div>}
-    </div></div>:<Empty>Loading room planner…</Empty>}
+    </div></div></>:<Empty>Loading room planner…</Empty>}
    </Panel></>;
  }
 
