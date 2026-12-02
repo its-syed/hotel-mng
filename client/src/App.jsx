@@ -237,7 +237,6 @@ export default function App(){
  function toggleRackFloor(floor){setRackExpandedFloors(current=>({...current,[floor]:current[floor]===undefined?false:!current[floor]}));}
  function rackPage(){
   const dates=rack?.dates||[];
-  const periodLabel=dates.length?(rackMode==="monthly"?new Date(dates[0]+"T00:00:00").toLocaleDateString("en-IN",{month:"long",year:"numeric"}):formatShortDate(dates[0])+" – "+formatShortDate(dates[dates.length-1])):"Loading…";
   const rooms=(rack?.rooms||[]).filter(room=>{
    if(rackFloorFilter!=="ALL"&&String(room.floor)!==rackFloorFilter)return false;
    if(rackTypeFilter!=="ALL"&&room.category!==rackTypeFilter)return false;
