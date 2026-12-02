@@ -3394,3 +3394,40 @@ td .custom-select-trigger{min-height:34px;padding:7px 9px;font-size:12px}
 @media(max-width:650px){.hk-dirty-room-row{align-items:flex-start;flex-direction:column}.hk-dirty-room-row .btn{width:100%}}
 
 .password-input-wrap{display:flex;align-items:center;position:relative}.password-input-wrap input{flex:1;min-width:0;padding-right:62px!important}.password-toggle{position:absolute;right:7px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--teal);font-size:10px;font-weight:700;padding:6px;cursor:pointer}.password-toggle:focus-visible{outline:2px solid var(--teal);outline-offset:2px;border-radius:4px}
+
+
+/* Gantt-style Room Planner */
+.rack-planner-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 14px}
+.rack-view-switch,.rack-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rack-view-switch .filter{margin:0}
+.rack-filters{flex:1;justify-content:flex-end}
+.rack-search{display:flex;align-items:center;gap:8px;min-width:230px;max-width:340px;height:38px;padding:0 11px;border:1px solid var(--line,#e5e7eb);border-radius:8px;background:#fff;color:var(--muted,#718096)}
+.rack-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--text,#243b36);font:inherit;font-size:12px}
+.rack-filter-select{height:38px;min-width:125px;padding:0 28px 0 10px;border:1px solid var(--line,#e5e7eb);border-radius:8px;background:#fff;color:var(--text,#344b45);font:inherit;font-size:12px}
+.rack-clear-filters{height:36px;padding:0 8px;border:0;background:transparent;color:var(--teal,#276e64);font-size:12px;font-weight:700;cursor:pointer}
+.rack-gantt-wrap{width:100%;overflow:auto;max-height:70vh;position:relative;overscroll-behavior:contain;scrollbar-gutter:stable;padding-bottom:12px}
+.rack-gantt{display:grid;width:max-content;min-width:100%;align-items:stretch;color:#344b45;font-size:12px}
+.rack-gantt-month-label,.rack-gantt-date-label{position:sticky;left:0;z-index:8;display:flex;align-items:center;padding:8px 12px;background:#f1f5f3;border:1px solid #e4eae7;font-weight:700}
+.rack-gantt-month-label{top:0}
+.rack-gantt-date-label{top:34px}
+.rack-gantt-month{position:sticky;top:0;z-index:6;display:flex;align-items:center;justify-content:center;min-height:34px;padding:5px 8px;background:#eaf0ed;border:1px solid #dfe7e3;color:#35554b;font-size:12px;font-weight:700}
+.rack-gantt-date{position:sticky;top:34px;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:45px;background:#f7f9f8;border:1px solid #e7ece9}
+.rack-gantt-date small{font-size:9px;color:#83928b;text-transform:uppercase}
+.rack-gantt-date b{font-size:12px;color:#344b45}
+.rack-gantt-floor{position:sticky;left:0;z-index:5;display:flex;grid-column:1/-1;align-items:center;gap:8px;min-height:36px;padding:0 12px;border:0;border-top:1px solid #dfe7e3;border-bottom:1px solid #dfe7e3;background:#edf3f0;color:#315247;text-align:left;cursor:pointer}
+.rack-gantt-floor span{margin-left:auto;color:#7b8b84;font-size:11px;font-weight:500}
+.rack-gantt-floor svg{transition:transform .15s}
+.rack-gantt-floor svg.is-collapsed{transform:rotate(-90deg)}
+.rack-gantt-room-row{position:relative;display:grid;min-height:43px;background:#fff}
+.rack-gantt-room-label{position:sticky;left:0;z-index:4;grid-column:1;grid-row:1;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:4px 10px;background:#fff;border:1px solid #e8eeeb;box-shadow:1px 0 0 #e8eeeb}
+.rack-gantt-room-label b{font-size:12px;color:#304940}
+.rack-gantt-room-label small{font-size:9px;color:#89968f}
+.rack-gantt-empty-cell{grid-row:1;z-index:0;min-width:0;height:43px;padding:0;border:0;border-right:1px solid #edf1ef;border-bottom:1px solid #e8eeeb;border-radius:0;background:#fff;cursor:cell}
+.rack-gantt-empty-cell:nth-child(even){background:#fbfcfb}
+.rack-gantt-empty-cell.is-today{background:#f1f7f3}
+.rack-gantt-empty-cell:disabled{cursor:default}
+.rack-gantt-booking{align-self:center;z-index:2;min-width:0;height:27px;margin:0 2px;padding:0 8px;overflow:hidden;border:0;border-radius:5px;background:#dceee7;color:#246653;text-align:left;text-overflow:ellipsis;white-space:nowrap;font:600 11px Inter,Arial,sans-serif;cursor:pointer}
+.rack-gantt-booking.is-checked-in{background:#dce8f3;color:#315d83}
+.rack-gantt-booking:hover{filter:brightness(.96);box-shadow:0 1px 3px #203a3020}
+.rack-gantt-empty{grid-column:1/-1;padding:28px;text-align:center;color:#87958e}
+@media(max-width:760px){.rack-planner-toolbar{align-items:stretch}.rack-filters{justify-content:flex-start}.rack-search{max-width:none;flex:1 1 100%}.rack-filter-select{flex:1;min-width:110px}.rack-gantt-wrap{max-height:65vh}}
