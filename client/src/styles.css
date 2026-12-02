@@ -3475,10 +3475,10 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
 .rack-gantt-floor svg{transition:transform .15s}
 .rack-gantt-floor svg.is-collapsed{transform:rotate(-90deg)}
 .rack-gantt-room-row{position:relative;display:grid;min-height:43px;background:#fff}
-.rack-gantt-room-label{position:sticky;left:0;z-index:4;grid-column:1;grid-row:1;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:4px 10px;background:#fff;border:1px solid #e8eeeb;box-shadow:1px 0 0 #e8eeeb}
+.rack-gantt-room-label{position:sticky;left:0;z-index:4;grid-column:1;grid-row:1;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:7px;padding:4px 10px;background:#fff;border:1px solid #e8eeeb;box-shadow:1px 0 0 #e8eeeb}
 .rack-gantt-room-label b{font-size:12px;color:#304940}
 .rack-gantt-room-label small{font-size:9px;color:#89968f}
-.rack-gantt-room-label .rack-room-type{display:inline-flex;align-self:flex-start;max-width:88px;padding:2px 6px;border-radius:4px;font-size:9px;font-weight:700;line-height:1.2}
+.rack-gantt-room-label .rack-room-type{display:inline-flex;align-items:center;flex:0 0 auto;max-width:42px;padding:2px 5px;border-radius:4px;font-size:9px;font-weight:700;line-height:1.2}
 .rack-gantt-room-label .rack-room-type-standard{background:#dceee7;color:#246653}
 .rack-gantt-room-label .rack-room-type-deluxe{background:#f5e8ce;color:#805b20}
 .rack-gantt-room-label .rack-room-type-suite{background:#e8e0f3;color:#60458a}
