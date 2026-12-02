@@ -3408,7 +3408,7 @@ td .custom-select-trigger{min-height:34px;padding:7px 9px;font-size:12px}
 .rack-gantt-wrap{width:100%;overflow:auto;max-height:calc(100vh - 300px);min-height:220px;box-sizing:border-box;position:relative;overscroll-behavior:contain;scrollbar-gutter:stable;padding-bottom:24px}
 .rack-gantt{display:grid;width:max-content;min-width:100%;align-items:stretch;color:#344b45;font-size:12px}
 .rack-gantt-month-label,.rack-gantt-date-label{position:sticky;left:0;z-index:8;display:flex;align-items:center;padding:8px 12px;background:#f1f5f3;border:1px solid #e4eae7;font-weight:700}
-.rack-gantt-month-label{top:0;justify-content:space-between;gap:4px}
+.rack-gantt-month-label{top:0;justify-content:space-between;gap:3px;min-width:116px;padding:5px 6px}
 .rack-gantt-month-nav{display:inline-flex;flex:0 0 22px;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:1px solid #d6e0da;border-radius:5px;background:#fff;color:#36564a;cursor:pointer}
 .rack-gantt-month-nav:hover{background:#e1ebe5}
 .rack-gantt-date-label{top:34px}
@@ -3424,6 +3424,10 @@ td .custom-select-trigger{min-height:34px;padding:7px 9px;font-size:12px}
 .rack-gantt-room-label{position:sticky;left:0;z-index:4;grid-column:1;grid-row:1;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:4px 10px;background:#fff;border:1px solid #e8eeeb;box-shadow:1px 0 0 #e8eeeb}
 .rack-gantt-room-label b{font-size:12px;color:#304940}
 .rack-gantt-room-label small{font-size:9px;color:#89968f}
+.rack-gantt-room-label .rack-room-type{display:inline-flex;align-self:flex-start;max-width:88px;padding:2px 6px;border-radius:4px;font-size:9px;font-weight:700;line-height:1.2}
+.rack-gantt-room-label .rack-room-type-standard{background:#dceee7;color:#246653}
+.rack-gantt-room-label .rack-room-type-deluxe{background:#f5e8ce;color:#805b20}
+.rack-gantt-room-label .rack-room-type-suite{background:#e8e0f3;color:#60458a}
 .rack-gantt-empty-cell{grid-row:1;z-index:0;min-width:0;height:43px;padding:0;border:0;border-right:1px solid #edf1ef;border-bottom:1px solid #e8eeeb;border-radius:0;background:#fff;cursor:cell}
 .rack-gantt-empty-cell:nth-child(even){background:#fbfcfb}
 .rack-gantt-empty-cell.is-today{background:#f1f7f3}
